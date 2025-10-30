@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+	<title>Chém Hoa Quả – Chế độ Song Song (Webcam)</title>
+	<style>
+		html,
+		body {
+			margin: 0;
+			padding: 0;
+			background: #0b1220;
+			color: #fff;
+			font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji";
+		}
+
+		.wrap {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			gap: 12px;
+			padding: 12px;
+		}
+
+		.stage {
+			position: relative;
+			width: min(96vw, 1000px);
+			aspect-ratio: 16/9;
+			border-radius: 16px;
+			overflow: hidden;
+			box-shadow: 0 10px 40px rgba(0, 0, 0, .5);
+			background: #000;
+		}
+
+		video {
+			position: absolute;
+			inset: 0;
+			width: 100%;
+			height: 100%;
+			object-fit: cover;
+			transform: scaleX(-1);
+			filter: saturate(1.2) contrast(1.05) brightness(0.95);
+		}
+
+		canvas {
+			position: absolute;
+			inset: 0;
+			width: 100%;
+			height: 100%;
+		}
+
+		.hud {
+			display: flex;
+			gap: 8px;
+			flex-wrap: wrap;
+			align-items: center;
+			justify-content: center;
+		}
+
+		.btn {
+			background: #1f2a44;
+			color: #fff;
+			border: 1px solid #3a4b78;
+			padding: 10px 14px;
+			border-radius: 12px;
+			cursor: pointer;
+			font-weight: 700;
+			box-shadow: inset 0 -2px 0 rgba(255, 255, 255, .05);
+		}
+
+		.btn:hover {
+			filter: brightness(1.15);
+		}
+
+		.pill {
+			background: #0f1a30;
+			border: 1px solid #2a3e6e;
+			padding: 6px 10px;
+			border-radius: 999px;
+		}
+
+		.score {
+			font-size: 18px;
+			font-weight: 800;
+		}
+
+		.badge {
+			background: #34d399;
+			color: #052e2b;
+			padding: 4px 8px;
+			border-radius: 10px;
+			font-weight: 800;
+		}
+
+		details {
+			max-width: min(96vw, 1000px);
+			width: 100%;
+			background: #0f1930;
+			border: 1px solid #233a6b;
+			border-radius: 14px;
+			padding: 10px 14px;
+		}
+
+		summary {
+			cursor: pointer;
+			font-weight: 800;
+		}
+
+		.corner {
+			position: absolute;
+			top: 10px;
+			left: 10px;
+			z-index: 20;
+			font-weight: 800;
+			background: rgba(0, 0, 0, .35);
+			padding: 6px 10px;
+			border-radius: 10px;
+		}
+
+		.timer {
+			position: absolute;
+			top: 10px;
+			right: 10px;
+			z-index: 20;
+			background: rgba(0, 0, 0, .35);
+			padding: 6px 10px;
+			border-radius: 10px;
+			font-weight: 800;
+		}
+
+		.big {
+			font-size: clamp(16px, 3.5vw, 26px);
+		}
+
+		.laneLine {
+			position: absolute;
+			left: 50%;
+			top: 0;
+			width: 2px;
+			height: 100%;
+			background: linear-gradient(180deg, rgba(255, 255, 255, .15) 0%, rgba(255, 255, 255, 0) 100%);
+			z-index: 5;
+		}
+
+		.laneLabel {
+			position: absolute;
+			top: 10px;
+			left: 50%;
+			transform: translateX(-50%);
+			z-index: 6;
+			background: rgba(0, 0, 0, .35);
+			padding: 4px 8px;
+			border-radius: 10px;
+			font-weight: 800;
+		}
+	</style>
+</head>
+
+<body>
+	<div class="wrap">
+		<h2>🍉 Chém Hoa Quả – Chế độ <u>Song Song</u> (2 người / 2 tay)</h2>
+
+		<div class="hud">
+			<button id="startBtn" class="btn">▶️ Bắt đầu</button>
+			<button id="pauseBtn" class="btn">⏸️ Tạm dừng</button>
+			<label class="pill">Độ khó
+        <select id="difficulty">
+          <option value="easy">Dễ</option>
+          <option value="normal" selected>Vừa</option>
+          <option value="hard">Khó</option>
+        </select>
+      </label>
+			<label class="pill">Thời gian
+        <select id="duration">
+          <option>30</option>
+          <option selected>60</option>
+          <option>90</option>
+        </select>s
+      </label>
+			<span class="pill score">👈 Bên trái: <span id="scoreL">0</span></span>
+			<span class="pill score">👉 Bên phải: <span id="scoreR">0</span></span>
+			<span class="pill">🎯 Tổng trúng: <span id="hits">0</span> | Trượt: <span id="miss">0</span></span>
+			<span class="badge">📷 Tay thật + 🍎 Quả ảo • Song song</span>
+		</div>
+
+		<div class="stage" id="stage">
+			<div class="laneLine"></div>
+			<div class="laneLabel">Trái ⇄ Phải</div>
+			<video id="video" playsinline muted></video>
+			<canvas id="game"></canvas>
+			<div class="corner big">Mẹo: mỗi người chọn 1 nửa màn hình để chém 🍉</div>
+			<div class="timer big">⏱️ <span id="remain">60</span>s</div>
+		</div>
+
+		<details>
+			<summary>Hướng dẫn & Lưu ý</summary>
+			<ul>
+				<li>Cho phép trình duyệt dùng <b>camera trước</b>. Màn hình đã lật gương để người chơi dễ quan sát.</li>
+				<li><b>Chế độ Song song</b>: 2 người chơi/2 tay cùng lúc. Mỗi người phụ trách một nửa màn hình.</li>
+				<li>Chém = vẩy nhanh đầu ngón trỏ qua quả (có vệt lưỡi chém). Có thể chém bằng <b>chạm/lướt</b> lên màn
+					hình nếu thiết bị yếu.</li>
+				<li>Tất cả xử lý <b>offline trong trình duyệt</b>, không lưu hình ảnh.</li>
+			</ul>
+		</details>
+	</div>
+
+	<!-- Mediapipe Hands & Camera Utils CDN -->
+	<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+
+	<script>
+		(function(){
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const scoreLEl = document.getElementById('scoreL');
+    const scoreREl = document.getElementById('scoreR');
+    const hitsEl = document.getElementById('hits');
+    const missEl = document.getElementById('miss');
+    const remainEl = document.getElementById('remain');
+    const difficultySel = document.getElementById('difficulty');
+    const durationSel = document.getElementById('duration');
+    const stage = document.getElementById('stage');
+
+    let W=0, H=0; let playing=false, paused=false;
+    let scoreL=0, scoreR=0, hits=0, miss=0, timeLeft=60; let timerId=null;
+
+    // ===== Audio (WebAudio, offline) =====
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    function playSlice(){
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(850, now);
+      osc.frequency.exponentialRampToValueAtTime(400, now + 0.08);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.4, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.10);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    }
+
+    function playSplash(){
+      const now = audioCtx.currentTime;
+      const bufferSize = 0.2 * audioCtx.sampleRate;
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i=0; i<bufferSize; i++){ data[i] = (Math.random()*2-1) * Math.pow(1 - i/bufferSize, 1.2); }
+      const src = audioCtx.createBufferSource(); src.buffer = buffer;
+      const band = audioCtx.createBiquadFilter(); band.type = 'bandpass'; band.frequency.value = 900; band.Q.value = 0.8;
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.6, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      src.connect(band).connect(gain).connect(audioCtx.destination);
+      src.start(now);
+      src.stop(now + 0.25);
+    }
+
+    const GRAVITY = 0.28; // nhẹ để quỹ đạo bay cao, dễ chém
+
+    function resize(){
+      const r = stage.getBoundingClientRect();
+      W = canvas.width = Math.floor(r.width * devicePixelRatio);
+      H = canvas.height = Math.floor(r.height * devicePixelRatio);
+      ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+    }
+    addEventListener('resize', resize);
+    resize();
+
+    // ===== Game objects =====
+    const fruits = []; // {x,y,vx,vy,r,emoji,alive, lane}
+    const emojis = ['🍎','🍊','🍋','🍉','🍇','🍓','🍒','🍑','🥝'];
+    function rand(a,b){ return Math.random()*(b-a)+a; }
+    function choice(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+
+    function spawnFruit(lane){ // lane: 0 = trái, 1 = phải
+      const laneLeft = lane===0 ? 0.10 : 0.55;
+      const laneRight = lane===0 ? 0.45 : 0.90;
+      const x = rand(W*laneLeft, W*laneRight);
+      const y = H - 12;
+
+      const peakRatioByDiff = { easy: 0.44, normal: 0.38, hard: 0.34 };
+      const peakRatio = peakRatioByDiff[difficultySel.value];
+      const desiredRise = Math.max(40, (y - H*peakRatio));
+      const vy0 = -Math.sqrt(2 * GRAVITY * desiredRise);
+
+      const horzByDiff = { easy: 4.5, normal: 6.0, hard: 7.5 };
+      let vx = rand(-horzByDiff[difficultySel.value], horzByDiff[difficultySel.value]);
+
+      const r = rand(36, 54);
+
+      fruits.push({ x, y, vx, vy: vy0 * rand(0.95,1.08), r, emoji: choice(emojis), alive:true, lane });
+    }
+
+    // ===== Blade trails: 2 tay (trái/phải) + cảm ứng =====
+    const trails = {
+      left: [],
+      right: [],
+      touch: []
+    };
+    const MAX_TRAIL = 12;
+    const SWIPE_SPEED = 1.2; // px/ms
+
+    function addTrail(which, x,y){
+      const t = performance.now();
+      const arr = trails[which];
+      arr.push({x,y,t});
+      while(arr.length>MAX_TRAIL) arr.shift();
+    }
+
+    function drawTrail(arr){
+      if(arr.length<2) return;
+      ctx.lineWidth = 8;
+      const now = performance.now();
+      for(let i=1;i<arr.length;i++){
+        const a = arr[i-1], b = arr[i];
+        const age = (now - b.t)/400;
+        ctx.strokeStyle = `rgba(173,216,230,${Math.max(0,1-age)})`;
+        ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+      }
+    }
+
+    function intersects(a,b, cx,cy, r){
+      const ABx = b.x - a.x, ABy = b.y - a.y;
+      const denom = (ABx*ABx + ABy*ABy) + 1e-6;
+      const t = Math.max(0, Math.min(1, ((cx - a.x)*ABx + (cy - a.y)*ABy) / denom));
+      const px = a.x + ABx*t, py = a.y + ABy*t;
+      const dx = px - cx, dy = py - cy;
+      return (dx*dx + dy*dy) <= r*r;
+    }
+
+    function physics(dt){
+      for(const f of fruits){
+        if(!f.alive) continue;
+        f.vy += GRAVITY;
+        f.x += f.vx; 
+        f.y += f.vy;
+        if(f.y > H + 60) { f.alive=false; miss++; missEl.textContent=miss; }
+      }
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,W,H);
+      // fruits
+      for(const f of fruits){
+        if(!f.alive) continue;
+        ctx.save();
+        ctx.translate(f.x,f.y);
+        ctx.font = `${Math.floor(f.r)}px serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.fillText(f.emoji,0,0);
+        ctx.restore();
+      }
+      // trails
+      drawTrail(trails.left);
+      drawTrail(trails.right);
+      drawTrail(trails.touch);
+    }
+
+    function checkCutsForTrail(arr, scorer){
+      if(arr.length<2) return;
+      const b = arr[arr.length-1];
+      const a = arr[arr.length-2];
+      const dt = Math.max(1, b.t - a.t);
+      const v = Math.hypot(b.x-a.x, b.y-a.y)/dt;
+      if(v < SWIPE_SPEED) return;
+      for(const f of fruits){
+        if(!f.alive) continue;
+        if(intersects(a,b, f.x,f.y, f.r*0.7)){
+          f.alive=false; hits++; hitsEl.textContent=hits; scorer(f); burst(f.x,f.y);
+          // âm thanh
+          try { playSlice(); playSplash(); } catch(e){}
+        }
+      }
+    }
+
+    function checkCuts(){
+      checkCutsForTrail(trails.left, (f)=>{ scoreL+=5; scoreLEl.textContent=scoreL; });
+      checkCutsForTrail(trails.right, (f)=>{ scoreR+=5; scoreREl.textContent=scoreR; });
+      // touch: chấm điểm theo nửa màn hình của quả bị chém
+      checkCutsForTrail(trails.touch, (f)=>{ if(f.lane===0){ scoreL+=5; scoreLEl.textContent=scoreL; } else { scoreR+=5; scoreREl.textContent=scoreR; } });
+    }
+
+    // particles
+    const parts=[];
+    function burst(x,y){
+      for(let i=0;i<16;i++){
+        const ang = rand(0,Math.PI*2), sp = rand(2,7);
+        parts.push({x,y, vx:Math.cos(ang)*sp, vy:Math.sin(ang)*sp, life: rand(300,700)});
+      }
+    }
+    function drawParts(dt){
+      for(const p of parts){ p.life-=dt; p.x+=p.vx; p.y+=p.vy; p.vy+=0.12; }
+      for(let i=parts.length-1;i>=0;i--) if(parts[i].life<=0) parts.splice(i,1);
+      ctx.fillStyle='rgba(255,255,255,0.9)';
+      for(const p of parts){ ctx.fillRect(p.x,p.y,4,4); }
+    }
+
+    // Touch fallback
+    let touching=false;
+    canvas.addEventListener('touchstart', e=>{ touching=true; const t=e.touches[0]; addTrail('touch', t.clientX*devicePixelRatio, t.clientY*devicePixelRatio); });
+    canvas.addEventListener('touchmove', e=>{ if(!touching) return; const t=e.touches[0]; addTrail('touch', t.clientX*devicePixelRatio, t.clientY*devicePixelRatio); checkCuts(); });
+    canvas.addEventListener('touchend', ()=>{ touching=false; trails.touch.length=0; });
+
+    // Main loop
+    let last=performance.now();
+    function loop(now){
+      if(!playing || paused){ requestAnimationFrame(loop); return; }
+      const dt = now-last; last=now;
+      physics(dt);
+      draw();
+      drawParts(dt);
+      requestAnimationFrame(loop);
+    }
+
+    // Spawner: song song (hai làn)
+    let spawnId=null;
+    function startSpawn(){
+      const intervalByDiff = {easy:900, normal:700, hard:520};
+      const interval = intervalByDiff[difficultySel.value];
+      // spawn so le hai bên
+      spawnId = setInterval(()=>{
+        // Xác suất sinh ra 1-3 quả mỗi đợt (đa dạng và song song)
+        const n = Math.random()<0.15?3 : (Math.random()<0.5?2:1);
+        for(let i=0;i<n;i++){
+          const lane = (i % 2 === 0) ? 0 : 1; // trái-phải so le
+          spawnFruit(lane);
+        }
+      }, interval);
+    }
+    function stopSpawn(){ if(spawnId) clearInterval(spawnId); spawnId=null; }
+
+    function startTimer(){
+      timeLeft = parseInt(durationSel.value,10);
+      remainEl.textContent = timeLeft;
+      timerId = setInterval(()=>{
+        if(!playing || paused) return;
+        timeLeft--; remainEl.textContent=timeLeft;
+        if(timeLeft<=0){ endGame(); }
+      },1000);
+    }
+    function stopTimer(){ if(timerId) clearInterval(timerId); timerId=null; }
+
+    function resetGame(){
+      fruits.length=0; parts.length=0; trails.left.length=0; trails.right.length=0; trails.touch.length=0; 
+      scoreL=0; scoreR=0; hits=0; miss=0;
+      scoreLEl.textContent=0; scoreREl.textContent=0; hitsEl.textContent=0; missEl.textContent=0;
+    }
+
+    function startGame(){
+      if(playing){ return; }
+      resetGame(); playing=true; paused=false; last=performance.now();
+      startSpawn(); startTimer(); requestAnimationFrame(loop);
+    }
+    function endGame(){
+      playing=false; stopSpawn(); stopTimer();
+      // xác định thắng thua
+      let resultText = '';
+      if(scoreL > scoreR) resultText = '🏆 BÊN TRÁI THẮNG!';
+      else if(scoreR > scoreL) resultText = '🏆 BÊN PHẢI THẮNG!';
+      else resultText = '🤝 HÒA!';
+
+      // result splash
+      ctx.save();
+      ctx.fillStyle='rgba(0,0,0,0.65)'; ctx.fillRect(0,0,W,H);
+      ctx.fillStyle='#fff'; ctx.textAlign='center';
+      ctx.font='bold 42px system-ui'; ctx.fillText('Hết giờ!', W/2, H/2 - 56);
+      ctx.font='bold 32px system-ui'; ctx.fillText(resultText, W/2, H/2 - 12);
+      ctx.font='bold 22px system-ui';
+      ctx.fillText(`Trái: ${scoreL}  |  Phải: ${scoreR}  |  Tổng trúng: ${hits}  |  Trượt: ${miss}`, W/2, H/2 + 28);
+      ctx.restore();
+
+      // hiệu ứng âm thanh nhẹ khi kết thúc (sfx chốt)
+      try { playSlice(); } catch(e){}
+    }
+
+    startBtn.addEventListener('click', ()=>{ startGame(); });
+    pauseBtn.addEventListener('click', ()=>{ if(!playing) return; paused = !paused; pauseBtn.textContent = paused? '▶️ Tiếp tục' : '⏸️ Tạm dừng'; });
+
+    // ======== Mediapipe Hands: 2 tay ========
+    let hands, camera;
+    function initHands(){
+      hands = new Hands({locateFile: (file)=> `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+      hands.setOptions({
+        maxNumHands: 2,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.6,
+        minTrackingConfidence: 0.6
+      });
+      hands.onResults(onResults);
+
+      camera = new Camera(video, {
+        onFrame: async () => { await hands.send({image: video}); },
+        facingMode: 'user',
+        width: 1280, height: 720
+      });
+      camera.start();
+    }
+
+    function onResults(results){
+      // làm mờ dần vệt khi mất tay
+      if(!results || !results.multiHandLandmarks || results.multiHandLandmarks.length===0){
+        for(const k of Object.keys(trails)) if(trails[k].length>0) trails[k].shift();
+        return;
+      }
+      for(const lm of results.multiHandLandmarks){
+        const x = (1 - lm[8].x) * W; // landmark 8: đầu ngón trỏ (đã mirror cho khớp video)
+        const y = lm[8].y * H;
+        // chia nửa màn hình theo x để quyết định trail trái/phải
+        if(x < W*0.5){
+          addTrail('left', x,y);
+        } else {
+          addTrail('right', x,y);
+        }
+      }
+      checkCuts();
+    }
+
+    async function initCamera(){
+      try{
+        const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"}, audio:false});
+        video.srcObject = stream; await video.play();
+      }catch(e){ console.warn('Không mở được camera:', e); }
+    }
+
+    // boot
+    initCamera().then(()=>{ initHands(); });
+  })();
+	</script>
+</body>
+
+</html>
